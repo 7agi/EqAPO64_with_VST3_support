@@ -48,9 +48,14 @@ jobs:
       - name: Build installer
         shell: powershell
         run: |
-          $args = @("-Configuration", "Release", "-VisualStudioEdition", "Enterprise")
-          if ("${{ inputs.rebuild }}" -eq "true") { $args += "-Rebuild" }
-          & .\scripts\build-installer-x64.ps1 @args
+          # Hashtable splatting passes these as NAMED parameters.
+          # (Array splatting would pass "-Configuration" as a positional value.)
+          $buildParams = @{
+            Configuration       = "Release"
+            VisualStudioEdition = "Enterprise"
+          }
+          if ("${{ inputs.rebuild }}" -eq "true") { $buildParams.Rebuild = $true }
+          & .\scripts\build-installer-x64.ps1 @buildParams
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: List build output
