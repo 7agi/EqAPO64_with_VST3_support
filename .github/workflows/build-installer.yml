@@ -58,6 +58,38 @@ jobs:
           & .\scripts\build-installer-x64.ps1 @buildParams
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Check DLL dependencies (find the missing import)
+        if: always()
+        shell: powershell
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
+            Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
+          $apo = Get-ChildItem . -Recurse -Filter EqualizerAPO.dll |
+            Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
+          if (-not $apo) { Write-Host "EqualizerAPO.dll not found"; exit 0 }
+          Write-Host "Built DLL: $($apo.FullName)"
+
+          $roots = @($apo.DirectoryName)
+          if (Test-Path "Setup\lib64") { $roots += (Resolve-Path "Setup\lib64").Path }
+          $roots += "$env:SystemRoot\System32"
+
+          $targets = @($apo.FullName)
+          if (Test-Path "Setup\lib64") {
+            $targets += (Get-ChildItem "Setup\lib64" -Filter *.dll).FullName
+          }
+
+          foreach ($t in $targets) {
+            $imports = & $dumpbin.FullName /dependents $t |
+              Select-String '^\s+(\S+\.dll)\s*$' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+            foreach ($i in $imports) {
+              if ($i -match '^(api-ms-win|ext-ms-win)-') { continue }
+              $found = $roots | Where-Object { Test-Path (Join-Path $_ $i) }
+              if (-not $found) { Write-Host "MISSING: $i  (imported by $(Split-Path $t -Leaf))" }
+            }
+          }
+          Write-Host "Dependency check finished."
+
       - name: List build output
         if: always()
         shell: powershell
