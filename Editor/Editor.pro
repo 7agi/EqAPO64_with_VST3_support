@@ -367,13 +367,18 @@ build_pass:CONFIG(debug, debug|release) {
 	LIBS += muparserx.lib
 }
 
+# Instruction set: AVX2 by default. Set the environment variable
+# EnableEnhancedInstructionSet=NotSet to build for baseline x64 (SSE2),
+# so the editor runs on CPUs without AVX2. Same variable the MSBuild projects honor.
+EQAPO_ISA = $$(EnableEnhancedInstructionSet)
+
 contains(QT_ARCH, arm64) {
 	QMAKE_LIBDIR += $$LIBSNDFILE_LIB $$FFTW_LIB $$MUPARSERX_LIB
 } else:contains(QT_ARCH, x86_64) {
-	QMAKE_CXXFLAGS += /arch:AVX2
+	!equals(EQAPO_ISA, NotSet): QMAKE_CXXFLAGS += /arch:AVX2
 	QMAKE_LIBDIR += $$LIBSNDFILE_LIB $$FFTW_LIB $$MUPARSERX_LIB
 } else {
-	QMAKE_CXXFLAGS += /arch:AVX2
+	!equals(EQAPO_ISA, NotSet): QMAKE_CXXFLAGS += /arch:AVX2
 	QMAKE_LIBDIR += $$LIBSNDFILE_LIB $$FFTW_LIB $$MUPARSERX_LIB
 }
 

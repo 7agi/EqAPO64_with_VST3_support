@@ -59,6 +59,11 @@ LIBS += Kernel32.lib version.lib Shlwapi.lib authz.lib user32.lib advapi32.lib c
 
 # Include Common.lib
 LIBS += Common.lib
+# Instruction set: AVX2 by default. Set the environment variable
+# EnableEnhancedInstructionSet=NotSet to build for baseline x64 (SSE2),
+# so the app runs on CPUs without AVX2. Same variable the MSBuild projects honor.
+EQAPO_ISA = $$(EnableEnhancedInstructionSet)
+
 contains(QT_ARCH, arm64) {
 	build_pass:CONFIG(debug, debug|release) {
 		QMAKE_LIBDIR += "$$PWD/../ARM64/Debug"
@@ -67,7 +72,7 @@ contains(QT_ARCH, arm64) {
 		QMAKE_LIBDIR += "$$PWD/../ARM64/Release"
 	}
 } else:contains(QT_ARCH, x86_64) {
-	QMAKE_CXXFLAGS += /arch:AVX2
+	!equals(EQAPO_ISA, NotSet): QMAKE_CXXFLAGS += /arch:AVX2
 	build_pass:CONFIG(debug, debug|release) {
 		QMAKE_LIBDIR += "$$PWD/../x64/Debug"
 
@@ -75,7 +80,7 @@ contains(QT_ARCH, arm64) {
 		QMAKE_LIBDIR += "$$PWD/../x64/Release"
 	}
 } else {
-	QMAKE_CXXFLAGS += /arch:AVX2
+	!equals(EQAPO_ISA, NotSet): QMAKE_CXXFLAGS += /arch:AVX2
 	build_pass:CONFIG(debug, debug|release) {
 		QMAKE_LIBDIR += "$$PWD/../x32/Debug"
 
