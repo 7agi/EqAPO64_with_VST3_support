@@ -30,6 +30,9 @@ try {
 
 	[System.Runtime.InteropServices.DllImport("kernel32.dll")]
 	public static extern bool FreeLibrary(System.IntPtr hModule);
+
+	[System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+	public static extern System.IntPtr LoadLibraryEx(string lpFileName, System.IntPtr hFile, uint dwFlags);
 "@
 } catch {
 	Write-Log ""
@@ -42,7 +45,12 @@ Write-Log ""
 Write-Log "64-bit LoadLibrary diagnostic"
 Write-Log "Path: $DllPath"
 
-$handle = [EqApoInstaller.NativeMethods]::LoadLibrary($DllPath)
+# LOAD_WITH_ALTERED_SEARCH_PATH (0x8) makes Windows look for the DLL's own dependencies
+# in the DLL's folder first, which is what regsvr32 does. Plain LoadLibrary from
+# powershell.exe would NOT look there and could report error 126 for DLLs that are
+# actually installed next to EqualizerAPO.dll.
+Write-Log "Search mode: LOAD_WITH_ALTERED_SEARCH_PATH (same as regsvr32)"
+$handle = [EqApoInstaller.NativeMethods]::LoadLibraryEx($DllPath, [IntPtr]::Zero, 0x8)
 if ($handle -eq [IntPtr]::Zero) {
 	$errorCode = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
 	$message = (New-Object ComponentModel.Win32Exception($errorCode)).Message
