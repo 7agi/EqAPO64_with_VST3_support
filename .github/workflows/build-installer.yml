@@ -26,6 +26,12 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 120
 
+    env:
+      # Common.vcxproj / EqualizerAPO.vcxproj default to AdvancedVectorExtensions2 (AVX2) unless this
+      # property is set. MSBuild reads environment variables as properties, so this overrides it.
+      # NotSet = baseline x64 (SSE2), which runs on CPUs without AVX2 (e.g. Intel Sandy Bridge).
+      EnableEnhancedInstructionSet: NotSet
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
