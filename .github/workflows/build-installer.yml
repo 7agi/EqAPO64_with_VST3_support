@@ -115,6 +115,27 @@ jobs:
           $report | ForEach-Object { Write-Host "  $_" }
           Write-Host "Dependency check finished."
 
+      - name: Scan binaries for AVX2-only instructions (heuristic)
+        if: always()
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
+            Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
+          # Instructions that need AVX2/FMA/BMI. A non-zero count means the binary may crash on CPUs
+          # without AVX2. Hits can be false positives if a library guards them with a CPU check.
+          $avx2 = '\b(vfmadd\w*|vfnmadd\w*|vfmsub\w*|vfnmsub\w*|vpbroadcast\w*|vperm2i128|vpermd|vpermq|vpermps|vgather\w*|vpsllv\w*|vpsrlv\w*|vpsrav\w*|vextracti128|vinserti128|andn|shlx|shrx|sarx|rorx|bextr|blsr|blsi|blsmsk|tzcnt|lzcnt)\b'
+          $files = 'Editor.exe','DeviceSelector.exe','Benchmark.exe','VoicemeeterClient.exe','EqApoOutProcHost.exe','EqualizerAPO.dll'
+          foreach ($f in $files) {
+            $p = Get-ChildItem x64\Release -Filter $f -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $p) { Write-Host ("{0,-24} not found in x64\Release" -f $f); continue }
+            $asm = & $dumpbin.FullName /disasm:nobytes $p.FullName
+            $hits = @($asm | Select-String -Pattern $avx2)
+            Write-Host ("{0,-24} AVX2/FMA/BMI-looking instructions: {1}" -f $f, $hits.Count)
+            $hits | Select-Object -First 3 | ForEach-Object { Write-Host ("    " + $_.Line.Trim()) }
+          }
+
       - name: List build output
         if: always()
         shell: powershell
