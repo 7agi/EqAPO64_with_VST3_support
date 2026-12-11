@@ -41,6 +41,7 @@ SetCompressor /SOLID lzma
   Var OLDINSTDIR
   Var InstallLogPath
   Var DiagnosticIssues
+  Var Regsvr32Path
   
 ;--------------------------------
 ;Interface Settings
@@ -267,6 +268,9 @@ Function InstallBundledRuntimeDlls
   File "${LIBPATH}\vorbisfile.dll"
   File "${LIBPATH}\msvcp140.dll"
   File "${LIBPATH}\msvcp140_1.dll"
+  !if /FileExists "${LIBPATH}\msvcp140_2.dll"
+    File "${LIBPATH}\msvcp140_2.dll"
+  !endif
   File "${LIBPATH}\vcruntime140.dll"
   File "${LIBPATH}\vcruntime140_1.dll"
   File "${LIBPATH}\d3dcompiler_47.dll"
@@ -413,6 +417,9 @@ Section "-Install"
   File "${LIBPATH}\vorbisfile.dll"
   File "${LIBPATH}\msvcp140.dll"
   File "${LIBPATH}\msvcp140_1.dll"
+  !if /FileExists "${LIBPATH}\msvcp140_2.dll"
+    File "${LIBPATH}\msvcp140_2.dll"
+  !endif
   File "${LIBPATH}\vcruntime140.dll"
   File "${LIBPATH}\vcruntime140_1.dll"
   File "${LIBPATH}\d3dcompiler_47.dll"
@@ -545,7 +552,13 @@ Section "-Install"
   WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Audio" "DisableProtectedAudioDG" 1
   Call WriteInstallDiagnostics
   ;RegDLL doesn't work for 64 bit dlls
-  ExecWait '"$SYSDIR\regsvr32.exe" /s "$INSTDIR\EqualizerAPO.dll"' $1
+  ;A 32-bit installer on 64-bit Windows gets the 32-bit regsvr32 from $SYSDIR (SysWOW64),
+  ;which cannot load a 64-bit DLL (exit code 3). Prefer the native 64-bit one via Sysnative.
+  StrCpy $Regsvr32Path "$WINDIR\Sysnative\regsvr32.exe"
+  ${IfNot} ${FileExists} "$Regsvr32Path"
+    StrCpy $Regsvr32Path "$SYSDIR\regsvr32.exe"
+  ${EndIf}
+  ExecWait '"$Regsvr32Path" /s "$INSTDIR\EqualizerAPO.dll"' $1
   ${If} $1 != 0
     DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Audio" "DisableProtectedAudioDG"
     FileOpen $9 "$InstallLogPath" a
@@ -558,7 +571,7 @@ Section "-Install"
       MessageBox MB_ICONQUESTION|MB_YESNO "Equalizer APO could not be registered.$\r$\n$\r$\nThe installer found these missing or incompatible bundled files:$\r$\n$\r$\n$DiagnosticIssues$\r$\nSetup can reinstall the bundled DLLs into the Equalizer APO folder and retry registration.$\r$\n$\r$\nThis will not replace Windows system DLLs.$\r$\n$\r$\nDo you want to reinstall the bundled DLLs and retry?" IDNO registrationFailed
       Call InstallBundledRuntimeDlls
       Call WriteInstallDiagnostics
-      ExecWait '"$SYSDIR\regsvr32.exe" /s "$INSTDIR\EqualizerAPO.dll"' $1
+      ExecWait '"$Regsvr32Path" /s "$INSTDIR\EqualizerAPO.dll"' $1
       ${If} $1 == 0
         WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Audio" "DisableProtectedAudioDG" 1
         Goto registrationOk
@@ -641,7 +654,11 @@ Section "-un.Uninstall"
   Pop $OUTDIR
   SetOutPath $OUTDIR
   
-  ExecWait '"$SYSDIR\regsvr32.exe" /u /s "$INSTDIR\EqualizerAPO.dll"'
+  StrCpy $Regsvr32Path "$WINDIR\Sysnative\regsvr32.exe"
+  ${IfNot} ${FileExists} "$Regsvr32Path"
+    StrCpy $Regsvr32Path "$SYSDIR\regsvr32.exe"
+  ${EndIf}
+  ExecWait '"$Regsvr32Path" /u /s "$INSTDIR\EqualizerAPO.dll"'
   DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Audio" "DisableProtectedAudioDG"
   
   !insertmacro MUI_STARTMENU_GETFOLDER Application $StartMenuFolder
@@ -672,6 +689,7 @@ Section "-un.Uninstall"
   Delete "$INSTDIR\vcruntime140_1.dll"
   Delete "$INSTDIR\vcruntime140.dll"
   Delete "$INSTDIR\msvcp140_1.dll"
+  Delete "$INSTDIR\msvcp140_2.dll"
   Delete "$INSTDIR\msvcp140.dll"
   Delete /REBOOTOK "$INSTDIR\sndfile.dll"
   Delete /REBOOTOK "$INSTDIR\samplerate.dll"
